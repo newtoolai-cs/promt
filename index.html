@@ -169,6 +169,7 @@
   .card-body{
     color:var(--txt-mid);font-size:13.5px;margin:10px 0 0;white-space:pre-wrap;word-break:break-word;
     max-height:6.4em;overflow:hidden;position:relative;transition:max-height .2s;
+    user-select:none;-webkit-user-select:none;-moz-user-select:none;cursor:default;
   }
   .card-body.open{max-height:2000px}
   .card-body.clamped::after{
@@ -191,6 +192,20 @@
   .byline{display:inline-flex;align-items:center;gap:5px;font-family:var(--mono);font-size:11px;color:var(--txt-dim);white-space:nowrap;flex:0 0 auto}
   .byline svg{flex:0 0 auto;opacity:.8}
   .deck.compact .byline{display:none}
+  .copies-badge{display:inline-flex;align-items:center;gap:5px;font-family:var(--mono);font-size:11px;color:var(--txt-dim);white-space:nowrap;flex:0 0 auto}
+  .copies-badge svg{flex:0 0 auto;opacity:.75}
+  .deck.compact .copies-badge{display:none}
+  .sort-sel{
+    flex:0 0 auto;background:var(--panel);border:1px solid var(--border);color:var(--txt);
+    font-family:var(--body);font-size:13.5px;padding:0 30px 0 13px;height:44px;border-radius:9px;
+    cursor:pointer;outline:none;transition:border .14s;
+    -webkit-appearance:none;appearance:none;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23a7abb5' stroke-width='2.4'><path d='m6 9 6 6 6-6'/></svg>");
+    background-repeat:no-repeat;background-position:right 11px center;
+  }
+  .sort-sel:hover{border-color:var(--play-dim)}
+  .sort-sel:focus{border-color:var(--play);box-shadow:0 0 0 3px var(--play-dim)}
+  .stat-sub{font-family:var(--mono);font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--txt-dim);margin:20px 0 12px}
   .card-actions{display:flex;gap:6px;align-items:center}
   .icon-btn{
     background:var(--panel-2);border:1px solid var(--border-soft);color:var(--txt-mid);
@@ -333,6 +348,11 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
         <input id="search" type="text" placeholder="поиск по названию, тексту, тегам…" autocomplete="off">
       </div>
+      <select id="sortSel" class="sort-sel" aria-label="Сортировка">
+        <option value="new">Сначала новые</option>
+        <option value="pop">Популярные</option>
+        <option value="az">По алфавиту</option>
+      </select>
       <div class="seg" id="viewSeg" role="group" aria-label="Режим отображения">
         <button data-v="cards" class="on" title="Карточки" aria-label="Карточки"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/></svg></button>
         <button data-v="list" title="Плотный список" aria-label="Плотный список"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></button>
@@ -368,6 +388,7 @@ let activeCat='__all';
 let activeTags=new Set();
 let query='';
 let kind='video';               // текущий раздел: video | photo
+let sortBy='new';               // new | pop | az
 let editId=null;
 
 const configured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
@@ -418,7 +439,7 @@ function allTags(){
 }
 function filtered(){
   const q=query.trim().toLowerCase();
-  return ofKind().filter(p=>{
+  const arr=ofKind().filter(p=>{
     if(activeCat!=='__all' && (p.category||'Без категории')!==activeCat) return false;
     if(activeTags.size){ for(const t of activeTags){ if(!(p.tags||[]).includes(t)) return false; } }
     if(q){
@@ -426,7 +447,12 @@ function filtered(){
       if(!hay.includes(q)) return false;
     }
     return true;
-  }).sort((a,b)=> (a.created_at<b.created_at?1:-1));
+  });
+  const byNew=(a,b)=> (a.created_at<b.created_at?1:(a.created_at>b.created_at?-1:0));
+  if(sortBy==='pop')      arr.sort((a,b)=> ((b.copies||0)-(a.copies||0)) || byNew(a,b));
+  else if(sortBy==='az')  arr.sort((a,b)=> (a.title||'').localeCompare(b.title||'','ru',{sensitivity:'base'}));
+  else                    arr.sort(byNew);
+  return arr;
 }
 function esc(s){return (s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 function hl(s){
@@ -509,6 +535,7 @@ function renderDeck(){
       <div class="card-foot">
         ${p.link?`<a class="ex-link" href="${esc(p.link)}" target="_blank" rel="noopener noreferrer"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1.5-1.5"/></svg>пример</a>`:''}
         <div class="card-tags">${tags}</div>
+        ${p.copies?`<span class="copies-badge" title="Скопирован раз"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>${p.copies}</span>`:''}
         ${p.author?`<span class="byline" title="Автор"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>${esc(p.author)}</span>`:''}
         <div class="card-actions">
           <button class="icon-btn" data-edit title="Редактировать"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
@@ -534,7 +561,7 @@ function renderDeck(){
       body.classList.toggle('clamped',!open);
       more.textContent=open?'свернуть':'показать полностью';
     };
-    card.querySelector('[data-copy]').onclick=e=>copyText(p.body,e.currentTarget);
+    card.querySelector('[data-copy]').onclick=e=>{ copyText(p.body,e.currentTarget); bumpCopies(p,card); };
     card.querySelector('[data-edit]').onclick=()=>openModal(p);
     card.querySelector('[data-del]').onclick=()=>delPrompt(p);
     card.querySelectorAll('[data-tag]').forEach(t=>{
@@ -577,6 +604,19 @@ async function delPrompt(p){
     prompts=prompts.filter(x=>x.id!==p.id);
     render(); toast('Промт удалён');
   }catch(e){ toast('Не удалось удалить: '+(e.message||e)); }
+}
+async function bumpCopies(p,card){
+  p.copies=(p.copies||0)+1;
+  // обновляем счётчик прямо в карточке, без перерисовки (чтобы не сбить анимацию кнопки)
+  let badge=card.querySelector('.copies-badge');
+  if(!badge){
+    badge=document.createElement('span');
+    badge.className='copies-badge';
+    badge.title='Скопирован раз';
+    card.querySelector('.card-actions').insertAdjacentElement('beforebegin',badge);
+  }
+  badge.innerHTML=`<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>${p.copies}`;
+  try{ await sb.from('prompts').update({copies:p.copies}).eq('id',p.id); }catch(e){/* счётчик не критичен */}
 }
 
 /* ---------------- modal ---------------- */
@@ -682,14 +722,15 @@ function openStats(){
   const total=prompts.length;
   const video=prompts.filter(p=>(p.kind||'video')==='video').length;
   const photo=prompts.filter(p=>p.kind==='photo').length;
+  const totalCopies=prompts.reduce((s,p)=>s+(p.copies||0),0);
 
   const m={};
   prompts.forEach(p=>{const a=(p.author||'').trim()||'Без кода'; m[a]=(m[a]||0)+1;});
   const rows=Object.entries(m).map(([name,count])=>({name,count})).sort((a,b)=>b.count-a.count);
   const max=rows.length?rows[0].count:1;
 
-  const body = rows.length
-    ? `<div class="stat-list">${rows.map(r=>`
+  const byAuthor = rows.length
+    ? `<div class="stat-sub">Промтов по авторам</div><div class="stat-list">${rows.map(r=>`
         <div class="stat-row">
           <div class="stat-name" title="${esc(r.name)}">${esc(r.name)}</div>
           <div class="stat-bar"><div class="stat-fill" style="width:${Math.round(r.count/max*100)}%"></div></div>
@@ -697,12 +738,24 @@ function openStats(){
         </div>`).join('')}</div>`
     : `<div class="stat-summary">Пока нет промтов.</div>`;
 
+  const topCopied=prompts.filter(p=>(p.copies||0)>0).sort((a,b)=>(b.copies||0)-(a.copies||0)).slice(0,8);
+  const cmax=topCopied.length?topCopied[0].copies:1;
+  const byCopies = topCopied.length
+    ? `<div class="stat-sub">Самые копируемые</div><div class="stat-list">${topCopied.map(p=>`
+        <div class="stat-row">
+          <div class="stat-name" title="${esc(p.title)}">${esc(p.title)}</div>
+          <div class="stat-bar"><div class="stat-fill" style="width:${Math.round(p.copies/cmax*100)}%"></div></div>
+          <div class="stat-num">${p.copies}</div>
+        </div>`).join('')}</div>`
+    : '';
+
   const scrim=document.createElement('div');
   scrim.className='scrim';
   scrim.innerHTML=`<div class="modal" role="dialog" aria-modal="true">
     <h2>Статистика</h2>
-    <p class="stat-summary">всего промтов: ${total} &nbsp;·&nbsp; видео: ${video} &nbsp;·&nbsp; фото: ${photo} &nbsp;·&nbsp; авторов: ${rows.length}</p>
-    ${body}
+    <p class="stat-summary">всего: ${total} &nbsp;·&nbsp; видео: ${video} &nbsp;·&nbsp; фото: ${photo} &nbsp;·&nbsp; авторов: ${rows.length} &nbsp;·&nbsp; копирований: ${totalCopies}</p>
+    ${byAuthor}
+    ${byCopies}
     <div class="modal-foot"><button class="save-btn" id="s_close">Закрыть</button></div>
   </div>`;
   document.body.appendChild(scrim);
@@ -735,17 +788,26 @@ function errorState(msg){
 }
 
 /* ---------------- realtime ---------------- */
+let rtTimer;
 function subscribeRealtime(){
   try{
     sb.channel('prompts-live')
       .on('postgres_changes',{event:'*',schema:'public',table:'prompts'},()=>{
-        fetchPrompts().then(()=>render()).catch(()=>{});
+        clearTimeout(rtTimer);
+        rtTimer=setTimeout(()=>{ fetchPrompts().then(()=>render()).catch(()=>{}); }, 1800);
       })
       .subscribe();
   }catch(e){/* realtime не включён — работает и без него, по перезагрузке */}
 }
 
 /* ---------------- wire global ---------------- */
+// запрещаем ручное копирование текста промта — только через кнопку (чтобы счётчик был точным)
+deck.addEventListener('copy',e=>{
+  const sel=document.getSelection();
+  const node=sel&&sel.anchorNode;
+  const el=node&&(node.nodeType===1?node:node.parentElement);
+  if(el&&el.closest&&el.closest('.card-body')) e.preventDefault();
+});
 document.querySelectorAll('#kindSwitch button').forEach(b=>{
   b.onclick=()=>{
     if(kind===b.dataset.k) return;
@@ -755,6 +817,7 @@ document.querySelectorAll('#kindSwitch button').forEach(b=>{
 });
 $('#openAdd').onclick=()=>openModal();
 $('#statsBtn').onclick=openStats;
+$('#sortSel').onchange=e=>{sortBy=e.target.value;renderDeck()};
 $('#search').oninput=e=>{query=e.target.value;renderDeck()};
 
 /* view mode (личная настройка браузера) */
