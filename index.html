@@ -1,3 +1,4 @@
+
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Prompt Deck</title>
@@ -102,6 +103,16 @@
   .tagchip .x{margin-left:5px;opacity:.7}
 
   .rail-foot{margin-top:auto;font-size:11.5px;color:var(--txt-dim);line-height:1.5;border-top:1px solid var(--border-soft);padding-top:16px}
+  .stats-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;background:var(--panel-2);border:1px solid var(--border);color:var(--txt-mid);font-family:var(--disp);font-weight:500;font-size:13.5px;padding:10px;border-radius:8px;margin-bottom:14px;transition:background .12s,color .12s,border-color .12s}
+  .stats-btn:hover{color:var(--txt);border-color:var(--play-dim)}
+  .stats-btn svg{flex:0 0 auto}
+  .stat-summary{font-family:var(--mono);font-size:11.5px;color:var(--txt-dim);letter-spacing:.03em;margin:0 0 18px}
+  .stat-list{display:flex;flex-direction:column;gap:9px;max-height:52vh;overflow-y:auto;margin-bottom:6px}
+  .stat-row{display:grid;grid-template-columns:120px 1fr 34px;align-items:center;gap:12px}
+  .stat-name{font-family:var(--mono);font-size:12.5px;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .stat-bar{background:var(--bg);border:1px solid var(--border-soft);border-radius:6px;height:22px;overflow:hidden}
+  .stat-fill{height:100%;background:var(--play);opacity:.85;border-radius:5px;min-width:3px;transition:width .35s ease}
+  .stat-num{font-family:var(--mono);font-size:12px;color:var(--txt-mid);text-align:right}
   .linkbtn{background:none;border:none;color:var(--txt-dim);font-size:11.5px;text-decoration:underline;text-underline-offset:2px;padding:0;margin-top:8px}
   .linkbtn:hover{color:var(--danger)}
 
@@ -177,6 +188,9 @@
   }
   .ex-link:hover{background:var(--play-dim);color:#dffaf6}
   .ex-link svg{flex:0 0 auto}
+  .byline{display:inline-flex;align-items:center;gap:5px;font-family:var(--mono);font-size:11px;color:var(--txt-dim);white-space:nowrap;flex:0 0 auto}
+  .byline svg{flex:0 0 auto;opacity:.8}
+  .deck.compact .byline{display:none}
   .card-actions{display:flex;gap:6px;align-items:center}
   .icon-btn{
     background:var(--panel-2);border:1px solid var(--border-soft);color:var(--txt-mid);
@@ -308,8 +322,8 @@
     </div>
 
     <div class="rail-foot">
-      Промты видны всем участникам команды, у кого открыт этот сервис.
-      <button class="linkbtn" id="resetBtn">Очистить всю базу</button>
+      <button class="stats-btn" id="statsBtn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><rect x="7" y="11" width="3" height="6"/><rect x="12" y="7" width="3" height="10"/><rect x="17" y="13" width="3" height="4"/></svg>Статистика</button>
+      <div class="rail-note">Промты видны всем участникам команды, у кого открыт этот сервис.</div>
     </div>
   </aside>
 
@@ -384,10 +398,6 @@ async function dbUpdate(id,patch){
 }
 async function dbDelete(id){
   const { error } = await sb.from('prompts').delete().eq('id',id);
-  if(error) throw error;
-}
-async function dbClear(){
-  const { error } = await sb.from('prompts').delete().not('id','is',null);
   if(error) throw error;
 }
 
@@ -499,6 +509,7 @@ function renderDeck(){
       <div class="card-foot">
         ${p.link?`<a class="ex-link" href="${esc(p.link)}" target="_blank" rel="noopener noreferrer"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1.5-1.5"/></svg>пример</a>`:''}
         <div class="card-tags">${tags}</div>
+        ${p.author?`<span class="byline" title="Автор"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>${esc(p.author)}</span>`:''}
         <div class="card-actions">
           <button class="icon-btn" data-edit title="Редактировать"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
           <button class="icon-btn del" data-del title="Удалить"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg></button>
@@ -570,6 +581,7 @@ async function delPrompt(p){
 
 /* ---------------- modal ---------------- */
 const SUGG=['Hook','Body','CTA','Image','Motion','Transition','Style'];
+function lastAuthor(){ try{ return localStorage.getItem('pd-author')||''; }catch(e){ return ''; } }
 function openModal(p){
   editId = p? p.id : null;
   const scrim=document.createElement('div');
@@ -588,6 +600,10 @@ function openModal(p){
       <label>Название</label>
       <input id="f_title" type="text" placeholder="напр. Динамичный hook для рилса" value="${p?esc(p.title):''}">
     </div>
+    <div class="field">
+      <label>Автор *</label>
+      <input id="f_author" type="text" placeholder="ваш код дизайнера" value="${p?esc(p.author||''):esc(lastAuthor())}">
+    </div>
     <div class="field row">
       <div>
         <label>Категория</label>
@@ -595,7 +611,7 @@ function openModal(p){
         <div class="cat-sugg">${SUGG.map(s=>`<button data-s="${s}">${s}</button>`).join('')}</div>
       </div>
       <div>
-        <label>Теги (через запятую)</label>
+        <label>Теги * (через запятую)</label>
         <input id="f_tags" type="text" placeholder="runway, motion, b-roll" value="${p?esc((p.tags||[]).join(', ')):''}">
       </div>
     </div>
@@ -624,26 +640,30 @@ function openModal(p){
   paintKind();
   const titleEl=scrim.querySelector('#f_title');
   const saveBtn=scrim.querySelector('#f_save');
-  const check=()=>{saveBtn.disabled=!scrim.querySelector('#f_title').value.trim()||!scrim.querySelector('#f_body').value.trim()};
-  scrim.querySelector('#f_title').oninput=check;
-  scrim.querySelector('#f_body').oninput=check;
+  const check=()=>{
+    const need=['#f_title','#f_author','#f_tags','#f_body'];
+    saveBtn.disabled = need.some(sel=>!scrim.querySelector(sel).value.trim());
+  };
+  ['#f_title','#f_author','#f_tags','#f_body'].forEach(sel=>{scrim.querySelector(sel).oninput=check});
   check();
   titleEl.focus();
   saveBtn.onclick=async()=>{
     const title=scrim.querySelector('#f_title').value.trim();
+    const author=scrim.querySelector('#f_author').value.trim();
     const body=scrim.querySelector('#f_body').value.trim();
     const cat=scrim.querySelector('#f_cat').value.trim();
     const tags=scrim.querySelector('#f_tags').value.split(',').map(t=>t.trim()).filter(Boolean);
     let link=scrim.querySelector('#f_link').value.trim();
     if(link && !/^https?:\/\//i.test(link)) link='https://'+link;
-    if(!title||!body) return;
+    if(!title||!author||!body||!tags.length) return;
+    try{ localStorage.setItem('pd-author',author); }catch(e){}
     saveBtn.disabled=true;saveBtn.textContent='…';
     try{
       if(editId){
-        const updated=await dbUpdate(editId,{title,body,category:cat,tags,link,kind:pickKind});
+        const updated=await dbUpdate(editId,{title,body,category:cat,tags,link,kind:pickKind,author});
         const i=prompts.findIndex(x=>x.id===editId); if(i>=0) prompts[i]=updated;
       }else{
-        const created=await dbAdd({title,body,category:cat,tags,link,kind:pickKind});
+        const created=await dbAdd({title,body,category:cat,tags,link,kind:pickKind,author});
         prompts.unshift(created);
       }
       if(kind!==pickKind){ kind=pickKind; activeCat='__all'; activeTags.clear(); }
@@ -655,6 +675,41 @@ function openModal(p){
     }
   };
   document.addEventListener('keydown',function esc2(e){if(e.key==='Escape'){close();document.removeEventListener('keydown',esc2)}});
+}
+
+/* ---------------- stats ---------------- */
+function openStats(){
+  const total=prompts.length;
+  const video=prompts.filter(p=>(p.kind||'video')==='video').length;
+  const photo=prompts.filter(p=>p.kind==='photo').length;
+
+  const m={};
+  prompts.forEach(p=>{const a=(p.author||'').trim()||'Без кода'; m[a]=(m[a]||0)+1;});
+  const rows=Object.entries(m).map(([name,count])=>({name,count})).sort((a,b)=>b.count-a.count);
+  const max=rows.length?rows[0].count:1;
+
+  const body = rows.length
+    ? `<div class="stat-list">${rows.map(r=>`
+        <div class="stat-row">
+          <div class="stat-name" title="${esc(r.name)}">${esc(r.name)}</div>
+          <div class="stat-bar"><div class="stat-fill" style="width:${Math.round(r.count/max*100)}%"></div></div>
+          <div class="stat-num">${r.count}</div>
+        </div>`).join('')}</div>`
+    : `<div class="stat-summary">Пока нет промтов.</div>`;
+
+  const scrim=document.createElement('div');
+  scrim.className='scrim';
+  scrim.innerHTML=`<div class="modal" role="dialog" aria-modal="true">
+    <h2>Статистика</h2>
+    <p class="stat-summary">всего промтов: ${total} &nbsp;·&nbsp; видео: ${video} &nbsp;·&nbsp; фото: ${photo} &nbsp;·&nbsp; авторов: ${rows.length}</p>
+    ${body}
+    <div class="modal-foot"><button class="save-btn" id="s_close">Закрыть</button></div>
+  </div>`;
+  document.body.appendChild(scrim);
+  const close=()=>scrim.remove();
+  scrim.onclick=e=>{if(e.target===scrim)close()};
+  scrim.querySelector('#s_close').onclick=close;
+  document.addEventListener('keydown',function esc3(e){if(e.key==='Escape'){close();document.removeEventListener('keydown',esc3)}});
 }
 
 /* ---------------- toast ---------------- */
@@ -699,16 +754,8 @@ document.querySelectorAll('#kindSwitch button').forEach(b=>{
   };
 });
 $('#openAdd').onclick=()=>openModal();
+$('#statsBtn').onclick=openStats;
 $('#search').oninput=e=>{query=e.target.value;renderDeck()};
-$('#resetBtn').onclick=async()=>{
-  if(!configured){toast('Сначала подключите Supabase');return;}
-  if(!prompts.length){toast('База и так пустая');return;}
-  if(!confirm('Очистить всю базу для всей команды? Это необратимо.'))return;
-  try{
-    await dbClear();
-    prompts=[];activeCat='__all';activeTags.clear();query='';$('#search').value='';render();toast('База очищена');
-  }catch(e){ toast('Не удалось очистить: '+(e.message||e)); }
-};
 
 /* view mode (личная настройка браузера) */
 let compact = localStorage.getItem('pd-view')==='list';
