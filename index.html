@@ -340,6 +340,11 @@
       <div class="filter-list" id="catList"></div>
     </div>
 
+    <div id="authorSection" style="display:none">
+      <div class="rail-label">Дизайнеры</div>
+      <div class="filter-list" id="authorList"></div>
+    </div>
+
     <div id="tagSection" style="display:none">
       <div class="rail-label">Теги <span class="cnt" id="tagSel"></span></div>
       <div class="tagcloud" id="tagCloud"></div>
@@ -394,6 +399,7 @@ const SUPABASE_ANON_KEY = 'sb_publishable_NOmZ1a99hmVtNjUJXPltkw_8oU8GMDu';  // 
 /* ---------------- state ---------------- */
 let prompts=[];               // строки таблицы prompts
 let activeCat='__all';
+let activeAuthor='__all';
 let activeTags=new Set();
 let query='';
 let kind='video';               // текущий раздел: video | photo
@@ -446,13 +452,20 @@ function allTags(){
   ofKind().forEach(p=>(p.tags||[]).forEach(t=>{m[t]=(m[t]||0)+1}));
   return Object.keys(m).sort((a,b)=>m[b]-m[a]);
 }
+function authorKey(p){ return (p.author||'').trim()||'Без кода'; }
+function allAuthors(){
+  const m={};
+  ofKind().forEach(p=>{const a=authorKey(p); m[a]=(m[a]||0)+1});
+  return Object.keys(m).map(name=>({name,count:m[name]})).sort((a,b)=>b.count-a.count);
+}
 function filtered(){
   const q=query.trim().toLowerCase();
   const arr=ofKind().filter(p=>{
     if(activeCat!=='__all' && (p.category||'Без категории')!==activeCat) return false;
+    if(activeAuthor!=='__all' && authorKey(p)!==activeAuthor) return false;
     if(activeTags.size){ for(const t of activeTags){ if(!(p.tags||[]).includes(t)) return false; } }
     if(q){
-      const hay=(p.title+' '+p.body+' '+(p.tags||[]).join(' ')+' '+(p.category||'')).toLowerCase();
+      const hay=(p.title+' '+p.body+' '+(p.tags||[]).join(' ')+' '+(p.category||'')+' '+(p.author||'')).toLowerCase();
       if(!hay.includes(q)) return false;
     }
     return true;
@@ -493,6 +506,23 @@ function renderRail(){
     b.onclick=()=>{activeCat=b.dataset.cat;render()};
   });
 
+  const authors=allAuthors();
+  const as=$('#authorSection');
+  if(!authors.length){as.style.display='none';}
+  else{
+    as.style.display='';
+    let ah=`<button class="filter-pill ${activeAuthor==='__all'?'on':''}" data-author="__all">
+        <span class="dot" style="background:var(--play)"></span>Все<span class="num">${ofKind().length}</span></button>`;
+    authors.forEach(a=>{
+      ah+=`<button class="filter-pill ${activeAuthor===a.name?'on':''}" data-author="${esc(a.name)}">
+        <span class="dot" style="background:${catColor(a.name)}"></span>${esc(a.name)}<span class="num">${a.count}</span></button>`;
+    });
+    $('#authorList').innerHTML=ah;
+    $('#authorList').querySelectorAll('.filter-pill').forEach(b=>{
+      b.onclick=()=>{activeAuthor=b.dataset.author;render()};
+    });
+  }
+
   const tags=allTags();
   const ts=$('#tagSection');
   if(!tags.length){ts.style.display='none';}
@@ -514,13 +544,14 @@ function renderDeck(){
   const kindName = kind==='video'?'Видео':'Фото';
   const bits=[`${list.length} из ${inKind.length}`];
   if(activeCat!=='__all') bits.push(activeCat);
+  if(activeAuthor!=='__all') bits.push('дизайнер: '+activeAuthor);
   if(activeTags.size) bits.push([...activeTags].join(' · '));
   let meta=bits.join('  /  ');
   metaBar.innerHTML=esc(meta);
-  if(activeCat!=='__all'||activeTags.size||query){
+  if(activeCat!=='__all'||activeAuthor!=='__all'||activeTags.size||query){
     metaBar.innerHTML+=' &nbsp;<button class="clear-f" id="clearF">сбросить фильтры</button>';
   }
-  const cf=$('#clearF'); if(cf) cf.onclick=()=>{activeCat='__all';activeTags.clear();query='';$('#search').value='';render()};
+  const cf=$('#clearF'); if(cf) cf.onclick=()=>{activeCat='__all';activeAuthor='__all';activeTags.clear();query='';$('#search').value='';render()};
 
   if(!inKind.length){
     deck.innerHTML=`<div class="state">
@@ -721,7 +752,7 @@ function openModal(p){
         const created=await dbAdd({title,body,category:cat,tags,task_id,kind:pickKind,author});
         prompts.unshift(created);
       }
-      if(kind!==pickKind){ kind=pickKind; activeCat='__all'; activeTags.clear(); }
+      if(kind!==pickKind){ kind=pickKind; activeCat='__all'; activeAuthor='__all'; activeTags.clear(); }
       close(); render();
       toast(editId?'Сохранено':'Промт добавлен');
     }catch(e){
@@ -826,7 +857,7 @@ deck.addEventListener('copy',e=>{
 document.querySelectorAll('#kindSwitch button').forEach(b=>{
   b.onclick=()=>{
     if(kind===b.dataset.k) return;
-    kind=b.dataset.k; activeCat='__all'; activeTags.clear(); query=''; $('#search').value='';
+    kind=b.dataset.k; activeCat='__all'; activeAuthor='__all'; activeTags.clear(); query=''; $('#search').value='';
     render();
   };
 });
