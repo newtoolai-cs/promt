@@ -217,6 +217,11 @@
   .sort-sel:hover{border-color:var(--play-dim)}
   .sort-sel:focus{border-color:var(--play);box-shadow:0 0 0 3px var(--play-dim)}
   .stat-sub{font-family:var(--mono);font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--txt-dim);margin:20px 0 12px}
+  .tpl-card{background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:14px;margin-bottom:12px}
+  .tpl-head{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+  .tpl-title{font-family:var(--disp);font-weight:600;font-size:15px;flex:1;letter-spacing:-.005em}
+  .tpl-desc{font-size:12.5px;color:var(--txt-dim);margin:0 0 10px}
+  .tpl-text{font-family:var(--mono);font-size:12.5px;color:var(--txt-mid);white-space:pre-wrap;line-height:1.55;background:var(--panel);border:1px solid var(--border-soft);border-radius:8px;padding:12px}
   .card-actions{display:flex;gap:6px;align-items:center}
   .icon-btn{
     background:var(--panel-2);border:1px solid var(--border-soft);color:var(--txt-mid);
@@ -353,6 +358,7 @@
     </div>
 
     <div class="rail-foot">
+      <button class="stats-btn" id="tplBtn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Шаблоны</button>
       <button class="stats-btn" id="statsBtn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><rect x="7" y="11" width="3" height="6"/><rect x="12" y="7" width="3" height="10"/><rect x="17" y="13" width="3" height="4"/></svg>Статистика</button>
       <div class="rail-note">Промты видны всем участникам команды, у кого открыт этот сервис.</div>
     </div>
@@ -765,6 +771,43 @@ function openModal(p){
   document.addEventListener('keydown',function esc2(e){if(e.key==='Escape'){close();document.removeEventListener('keydown',esc2)}});
 }
 
+/* ---------------- templates ---------------- */
+const TEMPLATES=[
+  {
+    title:'Уникализация (варианты)',
+    desc:'8 визуальных вариантов промта без изменения смысла',
+    text:`Take my prompt as a base. I need it to remain exactly the same in meaning, but (add specifics here if needed) with new visual variations that don't differ drastically from the original prompt. Give me 8 variations.`
+  }
+];
+function openTemplates(){
+  const cards=TEMPLATES.map((t,i)=>`
+    <div class="tpl-card">
+      <div class="tpl-head">
+        <span class="tpl-title">${esc(t.title)}</span>
+        <button class="copy-btn" data-tpl="${i}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>копировать</button>
+      </div>
+      ${t.desc?`<p class="tpl-desc">${esc(t.desc)}</p>`:''}
+      <div class="tpl-text">${esc(t.text)}</div>
+    </div>`).join('');
+
+  const scrim=document.createElement('div');
+  scrim.className='scrim';
+  scrim.innerHTML=`<div class="modal" role="dialog" aria-modal="true">
+    <h2>Шаблоны промтов</h2>
+    <p class="stat-summary">готовые мета-промты — скопируйте и вставьте в нейросеть</p>
+    ${cards}
+    <div class="modal-foot"><button class="save-btn" id="t_close">Закрыть</button></div>
+  </div>`;
+  document.body.appendChild(scrim);
+  const close=()=>scrim.remove();
+  scrim.onclick=e=>{if(e.target===scrim)close()};
+  scrim.querySelector('#t_close').onclick=close;
+  scrim.querySelectorAll('[data-tpl]').forEach(b=>{
+    b.onclick=e=>copyText(TEMPLATES[+b.dataset.tpl].text, e.currentTarget);
+  });
+  document.addEventListener('keydown',function esc4(e){if(e.key==='Escape'){close();document.removeEventListener('keydown',esc4)}});
+}
+
 /* ---------------- stats ---------------- */
 function openStats(){
   const total=prompts.length;
@@ -864,6 +907,7 @@ document.querySelectorAll('#kindSwitch button').forEach(b=>{
   };
 });
 $('#openAdd').onclick=()=>openModal();
+$('#tplBtn').onclick=openTemplates;
 $('#statsBtn').onclick=openStats;
 $('#sortSel').onchange=e=>{sortBy=e.target.value;renderDeck()};
 $('#search').oninput=e=>{query=e.target.value;renderDeck()};
